@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+narration_raw.mp3
+gneef_voice.mp3
+.venv/
