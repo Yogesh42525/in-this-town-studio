@@ -27,22 +27,34 @@ subprocess.run([
 ], check=True)
 
 plan_path = f"{WORK}/plan.json"
-plan = parse_script(SCRIPT, total_frames=300, fps=60)
+plan = parse_script(SCRIPT, total_frames=120, fps=24)
 with open(plan_path, "w") as f: json.dump(plan, f)
 
 blender_bin = f"{WORK}/blender/blender"
 renderer = f"{WORK}/studio/blender/dynamic_renderer.py"
-env0 = os.environ.copy(); env0["CUDA_VISIBLE_DEVICES"] = "0"
-env1 = os.environ.copy(); env1["CUDA_VISIBLE_DEVICES"] = "1"
-p0 = subprocess.Popen([blender_bin, "-b", "--python", renderer, "--", "0", "149", f"{WORK}/frames", plan_path], env=env0)
-p1 = subprocess.Popen([blender_bin, "-b", "--python", renderer, "--", "150", "299", f"{WORK}/frames", plan_path], env=env1)
-rc0, rc1 = p0.wait(), p1.wait()
-if rc0 != 0 or rc1 != 0: raise RuntimeError(f"Blender failed: {rc0}, {rc1}")
 
-# Pop-in word-by-word captions (Gneef style)
+gpu_count = int(subprocess.check_output("nvidia-smi -L | wc -l", shell=True, text=True).strip() or "1")
+print("GPU_COUNT:", gpu_count, flush=True)
+
+# 4 segments on 4 vCPUs -> 120 frames @ 24fps (5s)
+segments = [(0, 29), (30, 59), (60, 89), (90, 119)]
+procs = []
+for idx, (sf, ef) in enumerate(segments):
+    env = os.environ.copy()
+    env["CUDA_VISIBLE_DEVICES"] = str(idx % gpu_count)  # feed all GPUs continuously
+    env["BLENDER_THREADS"] = "1"                       # 1 vCPU per segment
+    procs.append(subprocess.Popen(
+        [blender_bin, "-b", "--python", renderer, "--", str(sf), str(ef), f"{WORK}/frames", plan_path],
+        env=env
+    ))
+
+rcs = [p.wait() for p in procs]
+if any(rc != 0 for rc in rcs):
+    raise RuntimeError(f"Blender failed: {rcs}")
+
 font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 font = ImageFont.truetype(font_path, 110) if os.path.exists(font_path) else ImageFont.load_default()
-for f in range(300):
+for f in range(120):
     fp = f"{WORK}/frames/frame_{f:04d}.png"
     if not os.path.exists(fp): continue
     im = Image.open(fp).convert("RGB")
@@ -64,10 +76,10 @@ for f in range(300):
 out_mp4 = f"{WORK}/out_5s.mp4"
 # Add background music (if available) and mux
 subprocess.run([
-    "ffmpeg", "-y", "-framerate", "60", "-i", f"{WORK}/frames/frame_%04d.png",
+    "ffmpeg", "-y", "-framerate", "24", "-i", f"{WORK}/frames/frame_%04d.png",
     "-i", voice_mp3, "-map", "0:v", "-map", "1:a",
     "-filter_complex", "[1:a]apad[a]", "-pix_fmt", "yuv420p",
-    "-c:v", "libx264", "-preset", "fast", "-crf", "19",
+    "-c:v", "libx264", "-preset", "fast", "-crf", "16",
     "-c:a", "aac", "-b:a", "128k", "-shortest", out_mp4
 ], check=True)
 print("=== DONE: /kaggle/working/out_5s.mp4 ===", flush=True)
