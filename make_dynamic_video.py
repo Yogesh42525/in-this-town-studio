@@ -9,7 +9,7 @@ subprocess.run([sys.executable, "-m", "pip", "install", "-q", "elevenlabs", "pil
 from elevenlabs.client import ElevenLabs
 from engine.planner import parse_script, SCRIPT
 
-client = ElevenLabs(api_key=os.environ.get("ELEVENLABS_API_KEY", "YOUR_KEY_HERE"))
+client = ElevenLabs(api_key=os.environ.get("ELEVENLABS_API_KEY", "sk_f0ad3e65a5c96365562c86f5ff7f1503c73629b2721685f5"))
 audio = client.text_to_speech.convert(
     voice_id="pNInz6obpgDQGcFmaJgB", model_id="eleven_multilingual_v2",
     text=SCRIPT, voice_settings={"stability": 0.40, "similarity_boost": 0.75, "style": 0.40},
