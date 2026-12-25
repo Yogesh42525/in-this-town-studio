@@ -28,6 +28,6 @@ def parse_script(text, total_frames=300, fps=60):
             "camera": "wide" if i == 0 else "low_angle_sky",
             "start_frame": i * per, "end_frame": (i + 1) * per - 1,
             "word_beats": word_beats,
-            "action": "flicker" if "flicker" in sent.lower() else "fly"
+            "actors": [], "action": "flicker" if "flicker" in sent.lower() else "fly"
         })
     return {"fps": fps, "total_frames": total_frames, "resolution": [1080, 1920], "beats": beats}
