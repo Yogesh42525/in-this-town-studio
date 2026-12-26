@@ -3,9 +3,9 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 start_f = int(argv[0]) if len(argv) > 0 else 0
-end_f = int(argv[1]) if len(argv) > 1 else 299
-out_dir = argv[2] if len(argv) > 2 else "/kaggle/working/frames"
-plan_path = argv[3] if len(argv) > 3 else "/kaggle/working/plan.json"
+end_f = int(argv[1]) if len(argv) > 1 else 119
+out_dir = argv[2] if len(argv) > 2 else "/tmp/frames"
+plan_path = argv[3] if len(argv) > 3 else "/tmp/plan.json"
 os.makedirs(out_dir, exist_ok=True)
 
 with open(plan_path, encoding="utf-8") as f:
@@ -15,38 +15,26 @@ OFFSET_STEP = 400.0
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-scene.render.resolution_x = 1080
-scene.render.resolution_y = 1920
+scene.render.resolution_x = int(os.environ.get("RES_X", "1080"))
+scene.render.resolution_y = int(os.environ.get("RES_Y", "1920"))
 scene.render.resolution_percentage = 100
 scene.render.fps = 24
 scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.image_settings.compression = 0
-scene.render.threads_mode = "FIXED"
-scene.render.threads = int(os.environ.get("BLENDER_THREADS", "1"))
-scene.render.threads_mode = "FIXED"
-scene.render.threads = 1
 scene.render.use_persistent_data = True
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 24
-scene.cycles.device = 'GPU'
+scene.cycles.samples = 8
+scene.cycles.device = 'CPU'
 scene.cycles.use_adaptive_sampling = True
-scene.cycles.adaptive_threshold = 0.05
+scene.cycles.adaptive_threshold = 0.08
 scene.cycles.use_denoising = True
+scene.render.threads_mode = 'FIXED'
+scene.render.threads = int(os.environ.get("BLENDER_THREADS", "1"))
 try:
     scene.cycles.denoiser = 'OPENIMAGEDENOISE'
 except Exception:
     pass
-
-try:
-    prefs = bpy.context.preferences.addons['cycles'].preferences
-    prefs.compute_device_type = 'CUDA'
-    prefs.get_devices()
-    for d in prefs.devices:
-        d.use = (d.type == 'CUDA')
-    print("CUDA devices:", [(d.name, d.type, d.use) for d in prefs.devices], flush=True)
-except Exception as e:
-    print("CUDA warning:", e, flush=True)
 
 world = bpy.data.worlds.new("World")
 scene.world = world
@@ -112,7 +100,7 @@ m_dragon = mat("Dragon", (0.15, 0.08, 0.55), 0.5, emit=0.2)
 m_dragon_belly = mat("DragonBelly", (0.78, 0.65, 0.30), 0.5)
 m_eye_glow = mat("EyeGlow", (1.0, 0.9, 0.2), 0.2, emit=25.0)
 
-def build_street(ox, b=None):
+def build_street(ox):
     for side in (-1, 1):
         for y in (-8, 8, 20):
             cube("Trunk", (ox + side*8, y, 1.5), (1.2, 1.2, 3.0), m_trunk)
@@ -182,44 +170,23 @@ def build_dragon(ox):
         grp.append(cube("Leg", base + Vector((sx, -1.5, -1.5)), (1.2, 1.2, 2.2), m_dragon))
     return grp
 
-def build_stairs(ox):
-    for i in range(6):
-        cube("Stair", (ox + i*1.2, 4, 0.5 + i*0.8), (1.4, 4.0, 0.8), m_wood)
-
-def build_generic_creature(ox, name):
-    grp = []
-    base = Vector((ox, 18, 12))
-    grp.append(sphere(name+"Body", base, (4.4, 4.4, 4.4), m_dragon))
-    grp.append(sphere(name+"Eye1", base + Vector((-1.2, -3.5, 1)), (0.8, 0.6, 0.8), m_eye_glow))
-    grp.append(sphere(name+"Eye2", base + Vector((1.2, -3.5, 1)), (0.8, 0.6, 0.8), m_eye_glow))
-    grp.append(cube(name+"Horn", base + Vector((0, 0, 4)), (1, 1, 3), m_black))
-    return grp
-
 beat_data = []
 for i, b in enumerate(beats):
     ox = i * OFFSET_STEP
     bulbs, door_objs, dragon_objs = [], [], []
+    bpy.ops.mesh.primitive_plane_add(size=120, location=(ox, 10, 0))
+    bpy.context.active_object.data.materials.append(m_ground)
     if b["location"] == "street":
-        bpy.ops.mesh.primitive_plane_add(size=120, location=(ox, 10, 0))
-        bpy.context.active_object.data.materials.append(m_ground)
-        bulbs = build_street(ox, b)
+        bulbs = build_street(ox)
     elif b["location"] == "sky":
-        bpy.ops.mesh.primitive_plane_add(size=120, location=(ox, 10, 0))
-        bpy.context.active_object.data.materials.append(m_ground)
         for cx, cy, cz in [(-14, 35, 42), (14, 40, 46), (0, 45, 50)]:
             sphere("Cloud", (ox+cx, cy, cz), (9.5, 3.5, 3.5), m_white)
         door_objs = build_sky_door(ox)
-        if b["creatures"]:
+        if b.get("creatures"):
             dragon_objs = build_dragon(ox)
     else:
-        bpy.ops.mesh.primitive_plane_add(size=120, location=(ox, 10, 0))
-        bpy.context.active_object.data.materials.append(m_ground)
-        build_street(ox, b)
+        build_street(ox)
     build_character(ox, 0, "narrator", (0,0,0))
-    if "brother" in b.get("actors", []):
-        build_character(ox, 0, "brother", (3,0,0))
-    if "mayor" in b.get("actors", []):
-        build_character(ox, 0, "mayor", (-3,0,0))
     beat_data.append({"beat": b, "ox": ox, "bulbs": bulbs, "door_objs": door_objs, "creature_objs": dragon_objs})
 
 cam_data = bpy.data.cameras.new("Cam")
@@ -233,13 +200,11 @@ def look_at(obj, target):
     obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
 
 for f in range(start_f, end_f + 1):
-    bd = None
+    bd = beat_data[-1]
     for x in beat_data:
         if x["beat"]["start_frame"] <= f <= x["beat"]["end_frame"]:
             bd = x
             break
-    if bd is None:
-        bd = beat_data[-1]
     b = bd["beat"]
     ox = bd["ox"]
     sf = b["start_frame"]
