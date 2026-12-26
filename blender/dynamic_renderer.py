@@ -23,10 +23,12 @@ scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGB'
 scene.render.image_settings.compression = 0
 scene.render.threads_mode = "FIXED"
+scene.render.threads = int(os.environ.get("BLENDER_THREADS", "1"))
+scene.render.threads_mode = "FIXED"
 scene.render.threads = 1
 scene.render.use_persistent_data = True
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 48
+scene.cycles.samples = 24
 scene.cycles.device = 'GPU'
 scene.cycles.use_adaptive_sampling = True
 scene.cycles.adaptive_threshold = 0.05
@@ -214,9 +216,9 @@ for i, b in enumerate(beats):
         bpy.context.active_object.data.materials.append(m_ground)
         build_street(ox, b)
     build_character(ox, 0, "narrator", (0,0,0))
-    if "brother" in b["actors"]:
+    if "brother" in b.get("actors", []):
         build_character(ox, 0, "brother", (3,0,0))
-    if "mayor" in b["actors"]:
+    if "mayor" in b.get("actors", []):
         build_character(ox, 0, "mayor", (-3,0,0))
     beat_data.append({"beat": b, "ox": ox, "bulbs": bulbs, "door_objs": door_objs, "creature_objs": dragon_objs})
 

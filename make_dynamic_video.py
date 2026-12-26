@@ -33,21 +33,17 @@ with open(plan_path, "w") as f: json.dump(plan, f)
 blender_bin = "/content/blender/blender"
 renderer = f"{WORK}/studio/blender/dynamic_renderer.py"
 
-gpu_count = int(subprocess.check_output("nvidia-smi -L | wc -l", shell=True, text=True).strip() or "1")
-print("GPU_COUNT:", gpu_count, flush=True)
-
-# 4 segments on 4 vCPUs -> 120 frames @ 24fps (5s)
-segments = [(0, 29), (30, 59), (60, 89), (90, 119)]
+# Colab has 2 vCPUs + 1 T4 GPU -> 2 workers, 1 CPU thread each, both feeding GPU 0 continuously
+segments = [(0, 59), (60, 119)]
 procs = []
-for idx, (sf, ef) in enumerate(segments):
+for sf, ef in segments:
     env = os.environ.copy()
-    env["CUDA_VISIBLE_DEVICES"] = str(idx % gpu_count)  # feed all GPUs continuously
-    env["BLENDER_THREADS"] = "1"                       # 1 vCPU per segment
+    env["CUDA_VISIBLE_DEVICES"] = "0"
+    env["BLENDER_THREADS"] = "1"
     procs.append(subprocess.Popen(
         [blender_bin, "-b", "--python", renderer, "--", str(sf), str(ef), f"{WORK}/frames", plan_path],
         env=env
     ))
-
 rcs = [p.wait() for p in procs]
 if any(rc != 0 for rc in rcs):
     raise RuntimeError(f"Blender failed: {rcs}")
