@@ -1,7 +1,7 @@
 import os, sys, json, subprocess, math
 from PIL import Image, ImageDraw, ImageFont
 
-WORK = "/kaggle/working"
+WORK = "/content"
 os.makedirs(f"{WORK}/frames", exist_ok=True)
 sys.path.insert(0, f"{WORK}/studio")
 
@@ -30,7 +30,7 @@ plan_path = f"{WORK}/plan.json"
 plan = parse_script(SCRIPT, total_frames=120, fps=24)
 with open(plan_path, "w") as f: json.dump(plan, f)
 
-blender_bin = f"{WORK}/blender/blender"
+blender_bin = "/content/blender/blender"
 renderer = f"{WORK}/studio/blender/dynamic_renderer.py"
 
 gpu_count = int(subprocess.check_output("nvidia-smi -L | wc -l", shell=True, text=True).strip() or "1")
@@ -82,4 +82,4 @@ subprocess.run([
     "-c:v", "libx264", "-preset", "fast", "-crf", "16",
     "-c:a", "aac", "-b:a", "128k", "-shortest", out_mp4
 ], check=True)
-print("=== DONE: /kaggle/working/out_5s.mp4 ===", flush=True)
+print("=== DONE: /content/out_5s.mp4 ===", flush=True)
